@@ -24,6 +24,13 @@ import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.control.ComboBoxBase;
+import javafx.scene.control.Slider;
+import javafx.scene.control.Spinner;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -117,7 +124,9 @@ public class MainWindow {
                     "冲线后点「查看复盘」：\n"
                             + "     • 圈速曲线、胎况曲线\n"
                             + "     • 决策评分 0~100，告诉你哪里亏了\n\n"
-                            + "也可以随时「存档」→ 下次「读档」从同一圈继续。"));
+                            + "也可以随时「存档」→ 下次「读档」从同一圈继续。\n\n"
+                            + "快捷键：空格暂停 / 继续，N 暂停并推进一圈，Ctrl+S 存档。\n"
+                            + "输入框、滑块和下拉框中保留原有键盘操作。"));
 
     /** 左上角赛事播报（旗语下面）。 */
     private final EventFeed eventFeed = new EventFeed();
@@ -173,6 +182,7 @@ public class MainWindow {
         root.setCenter(centerArea);
         root.setRight(buildSidebar());
         root.setBottom(buildBottom());
+        root.addEventFilter(KeyEvent.KEY_PRESSED, this::handleShortcut);
 
         standingsPanel.setOnSelect(car -> {
             selectedCarNumber = car.number();
@@ -545,9 +555,11 @@ public class MainWindow {
         Button stepButton = new Button("下一圈");
         stepButton.getStyleClass().add("ghost-button");
         stepButton.setOnAction(e -> session.stepOnce());
+        stepButton.setTooltip(new Tooltip("N：暂停并推进一圈"));
 
         playButton.getStyleClass().add("primary-button");
         playButton.setOnAction(e -> togglePlay());
+        playButton.setTooltip(new Tooltip("空格：暂停 / 继续"));
 
         ToggleGroup speedGroup = new ToggleGroup();
         HBox speedBox = new HBox(4);
@@ -579,6 +591,7 @@ public class MainWindow {
         Button saveButton = new Button("存档");
         saveButton.getStyleClass().add("ghost-button");
         saveButton.setOnAction(e -> saveRace());
+        saveButton.setTooltip(new Tooltip("Ctrl+S：保存当前比赛"));
 
         Button loadButton = new Button("读档");
         loadButton.getStyleClass().add("ghost-button");
@@ -613,6 +626,13 @@ public class MainWindow {
 
     /** 开始一场新比赛。 */
     public void startRace(Track track, long seed) {
+        RaceSetup.RaceLineup next = RaceSetup.build(data, track, track.defaultLaps(), seed);
+        installRace(track, next, new RaceSimulator(next.config(), next.strategies()));
+        session.start();
+        refresh();
+    }
+
+    private void installRace(Track track, RaceSetup.RaceLineup next, RaceSimulator nextSimulator) {
         this.track = track;
         playerPanel.applyTrackRestrictions(track);
         if (session != null) {
@@ -622,8 +642,8 @@ public class MainWindow {
         if (lineup != null) {
             lineup.close();
         }
-        this.lineup = RaceSetup.build(data, track, track.defaultLaps(), seed);
-        this.simulator = new RaceSimulator(lineup.config(), lineup.strategies());
+        this.lineup = next;
+        this.simulator = nextSimulator;
         this.session = new RaceSession(simulator);
         this.selectedCarNumber = null;
         this.toastedEvents = 0;
@@ -637,8 +657,35 @@ public class MainWindow {
         }
 
         session.setOnUpdate(this::refresh);
-        session.start();
-        refresh();
+    }
+
+    /** 文本框、滑块及下拉框保留自己的键盘操作，覆盖层打开时不推进比赛。 */
+    private void handleShortcut(KeyEvent event) {
+        if (event.isConsumed() || event.isAltDown() || event.isMetaDown()
+                || startOverlay.isVisible() || guideOverlay.isVisible() || resultOverlay.isVisible()) {
+            return;
+        }
+        for (Node node = event.getTarget() instanceof Node n ? n : null;
+                node != null; node = node.getParent()) {
+            if (node instanceof TextInputControl || node instanceof ComboBoxBase<?>
+                    || node instanceof Slider || node instanceof Spinner<?>) {
+                return;
+            }
+        }
+        if (event.isControlDown() && !event.isShiftDown() && event.getCode() == KeyCode.S) {
+            saveRace();
+        } else if (!event.isControlDown() && !event.isShiftDown()
+                && event.getCode() == KeyCode.SPACE) {
+            togglePlay();
+        } else if (!event.isControlDown() && !event.isShiftDown()
+                && event.getCode() == KeyCode.N) {
+            session.pause();
+            session.stepOnce();
+            refresh();
+        } else {
+            return;
+        }
+        event.consume();
     }
 
     private void togglePlay() {
@@ -1011,27 +1058,38 @@ public class MainWindow {
             return;
         }
         try {
-            RaceSave.Meta meta = RaceSave.peek(file.toFile());
-            Track savedTrack = data.track(meta.trackId());
-            startRace(savedTrack, meta.seed());
-            session.pause();
+            loadRace(file);
+        } catch (Exception e) {
+            showError("读档失败", e.getMessage());
+        }
+    }
 
+    /** 完整恢复到临时比赛，全部成功后才替换现场；坏档不会破坏当前进度。 */
+    public void loadRace(Path file) throws java.io.IOException {
+        RaceSave.Meta meta = RaceSave.peek(file.toFile());
+        Track savedTrack = data.track(meta.trackId());
+        RaceSetup.RaceLineup next = RaceSetup.build(data, savedTrack, meta.totalLaps(), meta.seed());
+        RaceSimulator restored;
+        try {
+            restored = new RaceSimulator(next.config(), next.strategies());
             Map<String, TireCompound> tires = new LinkedHashMap<>();
             for (TireCompound tire : data.tires()) {
                 tires.put(tire.id(), tire);
             }
-            RaceSave.restore(file.toFile(), simulator, tires);
-            // 恢复比赛阶段：中途存档读回来不该再跑一遍暖胎圈
-            session.restorePhase(meta.formationLap());
-
-            resultShown = false;
-            hideResultOverlay();
-            toastedEvents = simulator.events().size();
-            refresh();
-            statusLabel.setText("已读档 · 从第 " + simulator.completedLaps() + " 圈继续");
-        } catch (Exception e) {
-            showError("读档失败", e.getMessage());
+            RaceSave.restore(file.toFile(), restored, tires);
+        } catch (java.io.IOException | RuntimeException e) {
+            next.close();
+            throw e;
         }
+        installRace(savedTrack, next, restored);
+        session.restorePhase(meta.formationLap());
+        startOverlay.setVisible(false);
+        startOverlay.setManaged(false);
+        guideOverlay.setVisible(false);
+        guideOverlay.setManaged(false);
+        toastedEvents = simulator.events().size();
+        refresh();
+        statusLabel.setText("已读档 · 从第 " + simulator.completedLaps() + " 圈继续（已暂停）");
     }
 
     /** 比赛结束时把成绩写进历史战绩。 */

@@ -4,24 +4,18 @@ cd /d "%~dp0"
 
 rem =====================================================================
 rem  Endurance Strategy build script
-rem  If your JDK 17 lives elsewhere, change the JDK path below.
+rem  Java is detected from JAVA_HOME or PATH.
 rem  Only entry points need to be listed: -sourcepath resolves the rest.
 rem =====================================================================
-set "JDK=C:\Program Files\Microsoft\jdk-17.0.15.6-hotspot"
-if defined JAVA_HOME if exist "%JAVA_HOME%\bin\javac.exe" set "JDK=%JAVA_HOME%"
-
-if not exist "%JDK%\bin\javac.exe" (
-    echo [ERROR] JDK 17 not found.
-    echo         Edit the JDK path at the top of build.bat, then retry.
-    exit /b 1
-)
+call "%~dp0java-env.bat" javac
+if errorlevel 1 exit /b 1
 
 echo [1/3] Cleaning output...
 if exist "out\classes" rmdir /s /q "out\classes"
 mkdir "out\classes"
 
 echo [2/3] Compiling Java sources...
-"%JDK%\bin\javac.exe" -encoding UTF-8 -g -d "out\classes" -sourcepath "src\main\java" ^
+"%JDK%\bin\javac.exe" --release 17 -encoding UTF-8 -g -d "out\classes" -sourcepath "src\main\java" ^
     --module-path "lib" --add-modules javafx.controls,javafx.graphics ^
     "src\main\java\com\endurance\App.java" ^
     "src\main\java\com\endurance\dev\SnapshotTool.java" ^

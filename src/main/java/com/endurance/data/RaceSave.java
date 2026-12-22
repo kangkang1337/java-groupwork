@@ -192,6 +192,11 @@ public final class RaceSave {
                     + VERSION + "，请重新开始一场比赛。");
         }
         String trackId = root.get("trackId").asString();
+        int totalLaps = validateLaps(root);
+        if (!trackId.equals(simulator.config().track().id()) || totalLaps != simulator.totalLaps()
+                || Long.parseLong(root.get("seed").asString()) != simulator.config().seed()) {
+            throw new IOException("存档的赛道、总圈数或随机种子与当前比赛不一致");
+        }
 
         Map<Integer, Car> byNumber = new LinkedHashMap<>();
         for (Car car : simulator.cars()) {
@@ -316,7 +321,7 @@ public final class RaceSave {
         return new Meta(trackId,
                 Long.parseLong(root.get("seed").asString()),
                 (int) root.get("completedLaps").asDouble(),
-                root.opt("formationLap", new Json.JsonValue.Bool(false)).asBool());
+                root.opt("formationLap", new Json.JsonValue.Bool(false)).asBool(), totalLaps);
     }
 
     /** 只读存档头信息，用来决定"该装配哪一场比赛"。 */
@@ -326,10 +331,22 @@ public final class RaceSave {
         if (version != VERSION) {
             throw new IOException("存档版本是 " + version + "，当前程序只支持版本 " + VERSION);
         }
+        int totalLaps = validateLaps(root);
         return new Meta(root.get("trackId").asString(),
                 Long.parseLong(root.get("seed").asString()),
                 (int) root.get("completedLaps").asDouble(),
-                root.opt("formationLap", new Json.JsonValue.Bool(false)).asBool());
+                root.opt("formationLap", new Json.JsonValue.Bool(false)).asBool(), totalLaps);
+    }
+
+    private static int validateLaps(Json.JsonValue root) throws IOException {
+        double total = root.get("totalLaps").asDouble();
+        double completed = root.get("completedLaps").asDouble();
+        if (!Double.isFinite(total) || total != Math.rint(total) || total < 1 || total > Integer.MAX_VALUE
+                || !Double.isFinite(completed) || completed != Math.rint(completed)
+                || completed < 0 || completed >= total) {
+            throw new IOException("存档圈数无效：已完成圈数必须在 0 到总圈数减 1 之间");
+        }
+        return (int) total;
     }
 
     /**
@@ -339,6 +356,6 @@ public final class RaceSave {
      * 否则新建的比赛总是从暖胎圈开始，中途存档读回来会白跑一遍暖胎圈、
      * 还会重复写一条"绿旗：比赛开始"。</p>
      */
-    public record Meta(String trackId, long seed, int completedLaps, boolean formationLap) {
+    public record Meta(String trackId, long seed, int completedLaps, boolean formationLap, int totalLaps) {
     }
 }

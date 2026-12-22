@@ -30,15 +30,16 @@ xcopy /E /I /Q /Y "data" "%DIST%\data" >nul
 echo [3/4] Copying docs, launcher, screenshots...
 copy /Y "README.md" "%DIST%\README.md" >nul
 copy /Y "RULES.md" "%DIST%\RULES.md" >nul
+copy /Y "java-env.bat" "%DIST%\java-env.bat" >nul
 copy /Y "run.bat" "%DIST%\run.bat" >nul
 copy /Y "server.bat" "%DIST%\server.bat" >nul
 copy /Y "client.bat" "%DIST%\client.bat" >nul
 xcopy /E /I /Q /Y "screenshots" "%DIST%\screenshots" >nul
 
 echo [4/4] Compressing...
-powershell -NoProfile -Command "Compress-Archive -Path '%DIST%\*' -DestinationPath '%ZIP%' -Force"
+powershell -NoProfile -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory('%DIST%', '%ZIP%')"
 if errorlevel 1 (
-    echo [ERROR] Compress-Archive failed.
+    echo [ERROR] ZIP creation failed.
     exit /b 1
 )
 

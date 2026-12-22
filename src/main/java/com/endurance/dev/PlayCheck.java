@@ -77,6 +77,105 @@ public final class PlayCheck {
         testWeatherForecast(data);
         testTrackProgressMatchesStandings(data);
         testStartFlow(data);
+        testSafeLoad(data);
+        testKeyboardControls(data);
+    }
+
+    /** 损坏的存档不得替换正在玩的现场；有效存档保留自定义总圈数。 */
+    private static void testSafeLoad(GameData data) {
+        MainWindow window = new MainWindow(data, data.defaultTrack());
+        java.nio.file.Path file = null;
+        var savedLineup = com.endurance.setup.RaceSetup.build(
+                data, data.defaultTrack(), 12, 42L, false, true);
+        try {
+            java.nio.file.Files.createDirectories(java.nio.file.Path.of(".tmp"));
+            file = java.nio.file.Files.createTempFile(java.nio.file.Path.of(".tmp"), "safe-load-", ".json");
+            var source = new RaceSimulator(savedLineup.config(), savedLineup.strategies());
+            source.step();
+            source.step();
+            String valid = com.endurance.data.RaceSave.capture(source, false);
+            // 头信息合法，直到恢复完车辆后才发现缺少随机数状态。
+            java.nio.file.Files.writeString(file, valid.replace("\"randomState\"", "\"brokenState\""));
+            window.dismissStartOverlay();
+            window.getSession().advance(3);
+            var original = window.getSimulator();
+            var originalSession = window.getSession();
+            int laps = original.completedLaps();
+            double fuel = original.cars().get(0).fuelKg();
+            boolean rejected = false;
+            try {
+                window.loadRace(file);
+            } catch (Exception expected) {
+                rejected = true;
+            }
+            check("坏档被拒绝，当前比赛和计时器保持原样", rejected
+                    && window.getSimulator() == original && window.getSession() == originalSession);
+            check("坏档不改圈数、油量和运行状态", original.completedLaps() == laps
+                    && original.cars().get(0).fuelKg() == fuel && originalSession.isRunning());
+
+            java.nio.file.Files.writeString(file, valid);
+            window.loadRace(file);
+            check("读档恢复自定义总圈数和已完成圈数", window.getSimulator().totalLaps() == 12
+                    && window.getSimulator().completedLaps() == 2);
+            check("读档成功后暂停，且不重复暖胎圈", !window.getSession().isRunning()
+                    && !window.getSession().isFormationLap());
+            check("读档恢复历史圈记录", window.getSimulator().lapResults().size() == source.lapResults().size());
+            // 使用 JSON 写入器的实际格式，避免测试依赖空白。
+            String invalid = valid.replaceAll("(\"completedLaps\"\\s*:\\s*)2", "$1-1");
+            java.nio.file.Files.writeString(file, invalid);
+            boolean invalidRejected = false;
+            try {
+                com.endurance.data.RaceSave.peek(file.toFile());
+            } catch (java.io.IOException expected) {
+                invalidRejected = true;
+            }
+            check("负数圈数存档被拒绝", invalidRejected);
+        } catch (Exception e) {
+            e.printStackTrace();
+            check("安全读档自检执行成功", false);
+        } finally {
+            window.getSession().stop();
+            window.getLineup().close();
+            savedLineup.close();
+            if (file != null) {
+                try { java.nio.file.Files.deleteIfExists(file); } catch (java.io.IOException ignored) { }
+            }
+        }
+    }
+
+    private static void testKeyboardControls(GameData data) {
+        MainWindow window = new MainWindow(data, data.defaultTrack());
+        try {
+            key(window.getRoot(), javafx.scene.input.KeyCode.SPACE);
+            check("开始界面不会被空格误启动", !window.getSession().isRunning());
+            window.dismissStartOverlay();
+            key(window.getRoot(), javafx.scene.input.KeyCode.SPACE);
+            check("空格暂停比赛", !window.getSession().isRunning());
+            key(window.getRoot(), javafx.scene.input.KeyCode.SPACE);
+            check("空格继续比赛", window.getSession().isRunning());
+            int before = window.getSimulator().completedLaps();
+            key(window.getRoot(), javafx.scene.input.KeyCode.N);
+            check("N 暂停并只推进一圈", !window.getSession().isRunning()
+                    && window.getSimulator().completedLaps() == before + 1);
+            var text = new javafx.scene.control.TextField();
+            window.getRoot().setTop(text);
+            key(text, javafx.scene.input.KeyCode.SPACE);
+            key(text, javafx.scene.input.KeyCode.N);
+            check("输入文字不会触发比赛快捷键", !window.getSession().isRunning()
+                    && window.getSimulator().completedLaps() == before + 1);
+            var slider = new javafx.scene.control.Slider();
+            window.getRoot().setTop(slider);
+            key(slider, javafx.scene.input.KeyCode.SPACE);
+            check("滑块保留自身键盘操作", !window.getSession().isRunning());
+        } finally {
+            window.getSession().stop();
+            window.getLineup().close();
+        }
+    }
+
+    private static void key(javafx.scene.Node target, javafx.scene.input.KeyCode code) {
+        javafx.event.Event.fireEvent(target, new javafx.scene.input.KeyEvent(
+                javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
     }
 
     /** 启动流程：开始界面 → 新手指导 → 开始比赛。 */
