@@ -1,5 +1,6 @@
 package com.endurance.ui;
 
+import com.endurance.analysis.RaceChallenges;
 import com.endurance.analysis.RaceReport;
 import com.endurance.data.GameData;
 import com.endurance.model.Car;
@@ -344,6 +345,23 @@ public class ReviewView extends BorderPane {
                 metric("进站次数", score.stops() + " 次"),
                 metric("进站损失", String.format("%.1f 秒", score.pitCost())),
                 metric("圈速累计损失", String.format("%.0f 秒", score.lapLoss())));
+
+        var badges = RaceChallenges.evaluate(result.lapsOf(selectedCar), result.totalLaps(), score.retired());
+        long earned = badges.stream().filter(RaceChallenges.Badge::earned).count();
+        Label challenges = new Label("单场挑战  " + earned + " / " + badges.size());
+        challenges.getStyleClass().add("panel-title");
+        VBox.setMargin(challenges, new Insets(10, 0, 0, 0));
+        scorePanel.getChildren().add(challenges);
+        for (var badge : badges) {
+            Label line = new Label((badge.earned() ? "★ " : "☆ ") + badge.name() + " · " + badge.detail());
+            line.getStyleClass().add(badge.earned() ? "score-grade" : "score-note");
+            line.setWrapText(true);
+            scorePanel.getChildren().add(line);
+        }
+        Label rule = new Label("按全场名次计算，安全车圈中断连续记录。");
+        rule.getStyleClass().add("score-note");
+        rule.setWrapText(true);
+        scorePanel.getChildren().add(rule);
 
         Label notesTitle = new Label("关键决策");
         notesTitle.getStyleClass().add("panel-title");

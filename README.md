@@ -6,7 +6,7 @@
 所有仿真、AI、界面、联机协议都是本项目自己写的代码，除 JavaFX 外不依赖任何第三方库。
 
 > **当前状态：功能完整，可直接交付。**
-> `test.bat` 一键跑 **213 项自测**，`package.bat` 一键打可分发包。
+> `test.bat` 一键跑 **全部自测**，`package.bat` 一键打可分发包。
 > 完整规则见 [RULES.md](RULES.md)。
 
 ![比赛界面：双组同场 + 旗语 + 天气 + 赛会通告](screenshots/race-fuji.png)
@@ -52,7 +52,7 @@
 ```bat
 build.bat                        :: 编译
 run.bat                          :: 打开图形界面，自动开赛（推荐）
-test.bat                         :: 一键跑完全部自测（213 项断言）
+test.bat                         :: 一键跑完全部自测
 package.bat                      :: 打包成可分发的文件夹 + zip
 
 race-cli.bat list                :: 命令行版：列出赛道 / 车队 / 轮胎
@@ -356,6 +356,12 @@ Heart of Racing（Aston Martin Vantage）、Team WRT（BMW M4）、TF Sport（Co
 
 一场比赛跑完，点「查看复盘」会打开独立窗口：
 
+**单场挑战**会随所选赛车切换。亮星表示达成，空星会显示目标或本场最佳表现。名次按全场排名计算，安全车圈会中断连续记录，挑战不影响策略评分。
+
+- **节拍大师**需要连续三圈中最快圈与最慢圈相差不超过 500 毫秒。
+- **突围高手**需要相邻两圈之间提升至少 3 名。
+- **压线冲刺**需要在最后一圈提升至少 1 名并完赛。
+
 **圈速曲线**：每圈一个点，用轮胎颜色标记；进站用橙色虚线标出；
 安全车圈画成**橙色方块**并且不计入纵轴范围（否则那几根 165 秒的柱子会把整条曲线压成一条直线）。
 **胎况曲线**：磨损（实线）和油量（虚线）两条线叠在一张图上，进站换胎时的"断崖回零"就是判断策略好坏的关键。
@@ -602,7 +608,7 @@ JSON 解析器是 `data/Json.java` 里自己写的（不依赖任何第三方库
 大作业-test/
 ├─ build.bat     编译（javac 直接编译，只列入入口类）
 ├─ run.bat       开图形界面
-├─ test.bat      一键跑全部自测（213 项）
+├─ test.bat      一键跑全部自测
 ├─ package.bat   打包成分发目录 + zip
 ├─ race-cli.bat  命令行版
 ├─ server.bat    联机服务器
@@ -657,7 +663,7 @@ JSON 解析器是 `data/Json.java` 里自己写的（不依赖任何第三方库
 | 配置数据 | `data/*.json`（赛道 / 车队 / 轮胎 / 天气，改数值不用重编译） |
 | 真实赛道图 | `data/tracks/*.svg`（8 条官方矢量图，来自 Wikimedia Commons） |
 | 运行库 | `lib/`（JavaFX 21 的 3 个 jar） |
-| 一键自测 | `test.bat`（213 项断言） |
+| 一键自测 | `test.bat` |
 | 联机原型 | `server.bat` / `client.bat`，代码在 `src/main/java/com/endurance/net/` |
 | 分发包 | `package.bat` → `dist/endurance-strategy-v1.0.zip` |
 | 截图 | `screenshots/` |

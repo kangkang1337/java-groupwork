@@ -1,5 +1,6 @@
 package com.endurance.dev;
 
+import com.endurance.analysis.RaceChallenges;
 import com.endurance.analysis.RaceReport;
 import com.endurance.analysis.RaceLog;
 import com.endurance.data.GameData;
@@ -9,6 +10,8 @@ import com.endurance.data.RaceHistory;
 import com.endurance.data.RaceSave;
 import com.endurance.model.Car;
 import com.endurance.model.TireCompound;
+import com.endurance.model.Weather;
+import com.endurance.sim.LapResult;
 import com.endurance.sim.RaceResult;
 import com.endurance.sim.RaceSimulator;
 
@@ -40,6 +43,7 @@ public final class ReviewCheck {
         testCsvColumns();
         testLogging();
         testScore(data);
+        testChallenges();
         testSaveLoad(data);
         testHistory();
         testPlayerProfile(data);
@@ -50,6 +54,30 @@ public final class ReviewCheck {
         if (failed > 0) {
             System.exit(1);
         }
+    }
+
+    private static LapResult lap(int number, double time, int position, boolean safetyCar) {
+        return new LapResult(number, 7, time, position, null, 0, 0, 0, Weather.DRY, 0, safetyCar);
+    }
+
+    private static void testChallenges() {
+        var first = lap(1, 90, 5, false);
+        var second = lap(2, 90.5, 4, false);
+        var last = lap(3, 90.2, 1, false);
+        var laps = List.of(first, second, last);
+        var badges = RaceChallenges.evaluate(laps, 3, false);
+        check("三圈极差 500 毫秒且末圈升三位", badges.size() == 3
+                && badges.stream().allMatch(RaceChallenges.Badge::earned));
+        check("安全车中断连续记录", RaceChallenges.evaluate(
+                List.of(first, lap(2, 90.5, 4, true), last), 3, false)
+                .stream().noneMatch(RaceChallenges.Badge::earned));
+        check("退赛不计压线冲刺", !RaceChallenges.evaluate(laps, 3, true).get(2).earned());
+        check("未到末圈不计压线冲刺", !RaceChallenges.evaluate(laps, 4, false).get(2).earned());
+        check("极差 501 毫秒且单圈只升两位", RaceChallenges.evaluate(
+                List.of(first, lap(2, 90.501, 3, false), last), 4, false)
+                .stream().noneMatch(RaceChallenges.Badge::earned));
+        check("空记录不授予徽章", RaceChallenges.evaluate(List.of(), 3, false)
+                .stream().noneMatch(RaceChallenges.Badge::earned));
     }
 
     /** JSON 写出后能被自己的解析器读回来。 */
