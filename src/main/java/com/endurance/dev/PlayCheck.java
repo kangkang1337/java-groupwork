@@ -76,6 +76,30 @@ public final class PlayCheck {
         testSeedDeterminism(data);
         testWeatherForecast(data);
         testTrackProgressMatchesStandings(data);
+        testStartFlow(data);
+    }
+
+    /** 启动流程：开始界面 → 新手指导 → 开始比赛。 */
+    private static void testStartFlow(GameData data) {
+        MainWindow window = new MainWindow(data, data.defaultTrack());
+        check("启动后显示开始界面", window.isStartOverlayVisible());
+        check("开始界面显示时比赛暂停", !window.getSession().isRunning());
+
+        window.openGuide();
+        check("点新手指导后隐藏开始界面、显示指导",
+                window.isGuideOverlayVisible() && !window.isStartOverlayVisible());
+        check("新手指导共 6 页（" + window.guidePageCount() + "）", window.guidePageCount() == 6);
+        check("指导从第 1 页开始", window.guidePage() == 0);
+        window.guideNextPage();
+        check("可以翻到下一页", window.guidePage() == 1);
+        window.guidePrevPage();
+        check("可以翻回上一页", window.guidePage() == 0);
+
+        window.dismissStartOverlay();
+        check("关闭开始界面后进入比赛",
+                !window.isStartOverlayVisible() && !window.isGuideOverlayVisible());
+        check("关闭开始界面后比赛开始运行", window.getSession().isRunning());
+        window.getSession().pause();
     }
 
     /** 玩家排队一条进站指令，下一圈应该真的进站。 */

@@ -42,6 +42,8 @@ public final class SnapshotTool {
                 GameData data = DataLoader.loadDefault();
                 Track track = trackId == null ? data.defaultTrack() : data.track(trackId);
                 MainWindow window = new MainWindow(data, track);
+                // 开始界面会挡住比赛画面，截图前先关掉
+                window.dismissStartOverlay();
                 window.getSession().pause();
                 if (laps < 0) {
                     // 负数 = 一直推进到有重大事件（安全车 / 红旗）为止

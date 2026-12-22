@@ -43,7 +43,8 @@ echo [2/3] Compiling Java sources...
     "src\main\java\com\endurance\dev\TrackCheck.java" ^
     "src\main\java\com\endurance\dev\ReviewSnapshot.java" ^
     "src\main\java\com\endurance\dev\ServerMain.java" ^
-    "src\main\java\com\endurance\dev\ClientMain.java"
+    "src\main\java\com\endurance\dev\ClientMain.java" ^
+    "src\main\java\com\endurance\dev\StartSnapshot.java"
 if errorlevel 1 (
     echo.
     echo [ERROR] Compilation failed.

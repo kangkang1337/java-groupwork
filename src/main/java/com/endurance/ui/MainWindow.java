@@ -10,6 +10,7 @@ import com.endurance.setup.RaceSetup;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import com.endurance.model.TireCompound;
 import com.endurance.sim.RaceSimulator;
@@ -67,6 +68,57 @@ public class MainWindow {
     }
 
     private final VBox resultOverlay = new VBox(10);
+    /** 启动时的开始界面：新手指导 / 开始比赛 / 选择分站。 */
+    private final VBox startOverlay = new VBox(16);
+    /** 新手指导覆盖层（分页）。 */
+    private final VBox guideOverlay = new VBox(14);
+    private final Label guideTitle = new Label();
+    private final Label guideBody = new Label();
+    private final Label guideStep = new Label();
+    private final Button guidePrev = new Button("上一步");
+    private final Button guideNext = new Button("下一步");
+    private int guidePage;
+
+    /** 新手指导的每一页：小标题 + 正文。 */
+    private record GuidePage(String title, String body) {
+    }
+
+    private static final List<GuidePage> GUIDE_PAGES = List.of(
+            new GuidePage("你的角色：车队策略师",
+                    "整场 6 小时比赛你都不碰方向盘。\n\n"
+                            + "每圈只做三件事：\n"
+                            + "     • 什么时候进站\n"
+                            + "     • 换哪种轮胎配方\n"
+                            + "     • 加多少油\n\n"
+                            + "这三个决定，决定了你最后站在哪个位置。"),
+            new GuidePage("看懂赛场",
+                    "左上角：旗语 + 赛事播报\n"
+                            + "中间：赛道俯视图（车按真实走线跑）\n"
+                            + "右侧：天气、实时排名、车辆状态\n\n"
+                            + "提示：点排名表任意一行（或赛道上的车），可以看它的状态。"),
+            new GuidePage("天气与安全车",
+                    "天气面板显示未来 5 圈的降雨概率。\n"
+                            + "半湿 / 大雨时干胎会明显变慢——记得换雨胎。\n\n"
+                            + "安全车（FCY）出动时全场减速，此时进站只花 35% 时间，\n"
+                            + "是全场最划算的进站窗口。"),
+            new GuidePage("下达指令",
+                    "底部指令条：\n"
+                            + "     • 选轮胎配方（或点「不换胎」只加油）\n"
+                            + "     • 拖加油量滑块\n"
+                            + "     • 点「本圈进站」\n\n"
+                            + "指令下一圈生效。可以点「跳过暖胎圈」直接发车。"),
+            new GuidePage("旗语与判罚",
+                    "绿旗：正常比赛\n"
+                            + "黄旗：禁止超车，超车罚 5 秒\n"
+                            + "红旗：比赛暂停 2 圈\n"
+                            + "黑白旗：超出赛道限制警告，累犯加罚时\n\n"
+                            + "注意右上角排名表的变化。"),
+            new GuidePage("赛后与存档",
+                    "冲线后点「查看复盘」：\n"
+                            + "     • 圈速曲线、胎况曲线\n"
+                            + "     • 决策评分 0~100，告诉你哪里亏了\n\n"
+                            + "也可以随时「存档」→ 下次「读档」从同一圈继续。"));
+
     /** 左上角赛事播报（旗语下面）。 */
     private final EventFeed eventFeed = new EventFeed();
 
@@ -129,6 +181,8 @@ public class MainWindow {
         trackView.setOnCarClick(this::selectCar);
 
         startRace(track, 20260101L);
+        // 启动后先停在开始界面，等玩家看完新手指导或点「直接开始比赛」
+        showStartOverlay();
     }
 
     // ------------------------------------------------------------------
@@ -148,6 +202,8 @@ public class MainWindow {
         StackPane.setAlignment(resultOverlay, Pos.CENTER);
 
         buildFormationOverlay();
+        buildStartOverlay();
+        buildGuideOverlay();
         buildFlagBadge();
         buildMajorBanner();
         // 左上角一列：旗语 + 播报，眼睛扫一下就知道战况
@@ -157,7 +213,166 @@ public class MainWindow {
         StackPane.setAlignment(leftColumn, Pos.TOP_LEFT);
         StackPane.setMargin(leftColumn, new Insets(16));
         centerArea.getChildren().addAll(trackView, leftColumn, toastLayer, majorBanner,
-                formationOverlay, resultOverlay);
+                formationOverlay, resultOverlay, startOverlay, guideOverlay);
+    }
+
+    /** 开始界面：启动后先给玩家两条路——看新手指导，或直接开赛。 */
+    private void buildStartOverlay() {
+        Label title = new Label("ENDURANCE STRATEGY");
+        title.getStyleClass().add("start-title");
+        Label subtitle = new Label("耐力赛策略 · 你不是车手，是车队策略师");
+        subtitle.getStyleClass().add("start-subtitle");
+        Label hint = new Label("第一次玩？建议先看 6 页新手指导（约 30 秒）");
+        hint.getStyleClass().add("start-hint");
+
+        Button guide = new Button("新手指导");
+        guide.getStyleClass().add("primary-button");
+        guide.setPrefWidth(200);
+        guide.setOnAction(e -> openGuide());
+
+        Button start = new Button("直接开始比赛");
+        start.getStyleClass().add("primary-button");
+        start.setPrefWidth(200);
+        start.setOnAction(e -> dismissStartOverlay());
+
+        Button calendar = new Button("选择分站");
+        calendar.getStyleClass().add("ghost-button");
+        calendar.setPrefWidth(200);
+        calendar.setOnAction(e -> openCalendar());
+
+        HBox row = new HBox(12, start, calendar);
+        row.setAlignment(Pos.CENTER);
+        startOverlay.getChildren().addAll(title, subtitle, hint, guide, row);
+        startOverlay.setAlignment(Pos.CENTER);
+        startOverlay.getStyleClass().add("start-overlay");
+        startOverlay.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        StackPane.setAlignment(startOverlay, Pos.CENTER);
+        startOverlay.setVisible(false);
+        startOverlay.setManaged(false);
+    }
+
+    /** 新手指导：6 页，最后一页直接开赛。 */
+    private void buildGuideOverlay() {
+        guideTitle.getStyleClass().add("guide-title");
+        guideBody.getStyleClass().add("guide-text");
+        guideBody.setWrapText(true);
+        guideBody.setPrefWidth(520);
+        guideStep.getStyleClass().add("guide-step");
+
+        guidePrev.getStyleClass().add("ghost-button");
+        guidePrev.setOnAction(e -> {
+            if (guidePage > 0) {
+                guidePage--;
+                showGuidePage();
+            }
+        });
+
+        guideNext.getStyleClass().add("primary-button");
+        guideNext.setOnAction(e -> {
+            if (guidePage < GUIDE_PAGES.size() - 1) {
+                guidePage++;
+                showGuidePage();
+            } else {
+                dismissStartOverlay();
+            }
+        });
+
+        Button skip = new Button("跳过指导");
+        skip.getStyleClass().add("ghost-button");
+        skip.setOnAction(e -> dismissStartOverlay());
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox actions = new HBox(10, guidePrev, spacer, skip, guideNext);
+        actions.setAlignment(Pos.CENTER_LEFT);
+        actions.setPrefWidth(520);
+
+        guideOverlay.getChildren().addAll(guideTitle, guideBody, guideStep, actions);
+        guideOverlay.setAlignment(Pos.CENTER);
+        guideOverlay.getStyleClass().add("guide-overlay");
+        guideOverlay.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        StackPane.setAlignment(guideOverlay, Pos.CENTER);
+        guideOverlay.setVisible(false);
+        guideOverlay.setManaged(false);
+    }
+
+    /** 打开第 {@code guidePage} 页指导内容。 */
+    private void showGuidePage() {
+        GuidePage page = GUIDE_PAGES.get(guidePage);
+        guideTitle.setText(page.title());
+        guideBody.setText(page.body());
+        guideStep.setText("新手指导 · 第 " + (guidePage + 1) + " / " + GUIDE_PAGES.size() + " 页");
+        guidePrev.setDisable(guidePage == 0);
+        guideNext.setText(guidePage == GUIDE_PAGES.size() - 1 ? "开始比赛" : "下一步");
+    }
+
+    /** 启动时显示开始界面，并暂停比赛等待玩家决定。 */
+    private void showStartOverlay() {
+        startOverlay.setVisible(true);
+        startOverlay.setManaged(true);
+        guideOverlay.setVisible(false);
+        guideOverlay.setManaged(false);
+        if (session != null) {
+            session.pause();
+        }
+    }
+
+    /** 从开始界面 / 指导进入比赛。 */
+    public void dismissStartOverlay() {
+        startOverlay.setVisible(false);
+        startOverlay.setManaged(false);
+        guideOverlay.setVisible(false);
+        guideOverlay.setManaged(false);
+        guidePage = 0;
+        if (session != null && !session.isFinished()) {
+            session.resume();
+        }
+        refresh();
+    }
+
+    /** 从开始界面打开新手指导。 */
+    public void openGuide() {
+        startOverlay.setVisible(false);
+        startOverlay.setManaged(false);
+        guideOverlay.setVisible(true);
+        guideOverlay.setManaged(true);
+        guidePage = 0;
+        showGuidePage();
+    }
+
+    /** 开始界面是否可见（自检用）。 */
+    public boolean isStartOverlayVisible() {
+        return startOverlay.isVisible();
+    }
+
+    /** 新手指导是否可见（自检用）。 */
+    public boolean isGuideOverlayVisible() {
+        return guideOverlay.isVisible();
+    }
+
+    /** 当前指导页（0 为第一页）。 */
+    public int guidePage() {
+        return guidePage;
+    }
+
+    /** 指导总页数。 */
+    public int guidePageCount() {
+        return GUIDE_PAGES.size();
+    }
+
+    /** 翻到下一/上一页（自检用）。 */
+    public void guideNextPage() {
+        if (guidePage < GUIDE_PAGES.size() - 1) {
+            guidePage++;
+            showGuidePage();
+        }
+    }
+
+    public void guidePrevPage() {
+        if (guidePage > 0) {
+            guidePage--;
+            showGuidePage();
+        }
     }
 
     /** 暖胎圈：进游戏先给玩家看清楚局面，再按开始。 */
@@ -720,6 +935,10 @@ public class MainWindow {
         }
         startRace(target, System.currentTimeMillis());
         statusLabel.setText("已切换到 " + target.calendarLabel());
+        // 从开始界面 / 赛历选的站：选完就开赛，别让开始界面继续挡着
+        if (startOverlay.isVisible() || guideOverlay.isVisible()) {
+            dismissStartOverlay();
+        }
     }
 
     /** 打开完整赛历窗口。 */
