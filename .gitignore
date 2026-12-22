@@ -4,6 +4,9 @@ target/
 out-test/
 *.class
 
+# 打包产物（package.bat 可重新生成）
+dist/
+
 # 日志
 logs/
 
@@ -18,3 +21,18 @@ logs/
 # 系统
 Thumbs.db
 .DS_Store
+
+# 运行时生成
+saves/
+.tmp/
+
+# 答辩与课程材料（本地准备，不进代码仓库）
+middle-pre/
+final-pre/
+
+# 代码审查记录（本地维护）
+review/
+
+# 临时文档
+*.pptx
+*.docx
