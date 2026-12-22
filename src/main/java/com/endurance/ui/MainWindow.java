@@ -49,6 +49,7 @@ public class MainWindow {
 
     private final BorderPane root = new BorderPane();
     private final TrackView trackView = new TrackView();
+    private final RaceMotion raceMotion = new RaceMotion();
     private final StandingsPanel standingsPanel = new StandingsPanel();
     private final CarStatusPanel carStatusPanel = new CarStatusPanel();
     private final PlayerPanel playerPanel;
@@ -714,8 +715,9 @@ public class MainWindow {
         if (simulator == null) {
             return;
         }
-        trackView.update(simulator, session.phase(), selectedCarNumber);
-        standingsPanel.update(simulator, selectedCarNumber);
+        raceMotion.update(simulator, session.phase(), session.animateStandings());
+        trackView.update(simulator, session.phase(), selectedCarNumber, raceMotion);
+        standingsPanel.update(simulator, selectedCarNumber, raceMotion);
         carStatusPanel.update(resolveSelectedCar());
         playerPanel.refresh();
 

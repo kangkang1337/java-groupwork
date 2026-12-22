@@ -79,6 +79,8 @@ public final class PlayCheck {
         testStartFlow(data);
         testSafeLoad(data);
         testKeyboardControls(data);
+        testSmoothStandings(data);
+        testAnimatedSession(data);
     }
 
     /** 损坏的存档不得替换正在玩的现场；有效存档保留自定义总圈数。 */
@@ -176,6 +178,103 @@ public final class PlayCheck {
     private static void key(javafx.scene.Node target, javafx.scene.input.KeyCode code) {
         javafx.event.Event.fireEvent(target, new javafx.scene.input.KeyEvent(
                 javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
+    }
+
+    /** 逼近、超车、跨圈和暂停使用同一套显示差距，不能在起点瞬移。 */
+    private static void testSmoothStandings(GameData data) {
+        Car a = new Car(901, data.teams().get(0), "A", data.hard(), 100);
+        Car b = new Car(902, data.teams().get(0), "B", data.hard(), 100);
+        var config = RaceConfig.builder(data.defaultTrack()).laps(10).seed(7)
+                .weatherEnabled(false).safetyCar(false, 0, 0).addCar(a).addCar(b).build();
+        var simulator = new RaceSimulator(config, java.util.Map.of());
+        var motion = new com.endurance.ui.RaceMotion();
+        a.restoreTotalTime(100);
+        b.restoreTotalTime(104);
+        motion.update(simulator, 0.999999, false);
+        double before = motion.progress(a, 0.999999);
+        simulator.step();
+        a.restoreTotalTime(211);
+        b.restoreTotalTime(202);
+        motion.update(simulator, 0, true);
+        check("圈结算时保持原有排名和差距", motion.standings().get(0) == a
+                && Math.abs(motion.gap(b) - 4) < 1e-9);
+        check("起点前后车辆位置连续", circularDistance(before, motion.progress(a, 0)) < 0.00001);
+        motion.update(simulator, 0.25, true);
+        double earlyGap = motion.gap(b);
+        check("前半圈后车逐渐追近而非立刻跳到前方", motion.standings().get(0) == a
+                && earlyGap > 0 && earlyGap < 4);
+        check("赛道前后顺序与动态排名一致（超越前）", motion.progress(a, 0.25) > motion.progress(b, 0.25));
+        motion.update(simulator, 0.75, true);
+        check("超车在圈内完成，排名随之交换", motion.standings().get(0) == b
+                && motion.gap(a) > 0 && motion.gap(a) < 9);
+        check("赛道前后顺序与动态排名一致（超越后）", motion.progress(b, 0.75) > motion.progress(a, 0.75));
+        double paused = motion.time(a);
+        motion.update(simulator, 0.75, true);
+        check("暂停或反复刷新不改变显示位置", motion.time(a) == paused);
+        double actual = a.totalTime();
+        motion.update(simulator, 1, true);
+        check("过渡结束精确对齐结算结果，且不修改比赛数据", motion.time(a) == actual
+                && a.totalTime() == 211 && b.totalTime() == 202);
+        double boundary = motion.progress(a, 1);
+        simulator.step();
+        a.restoreTotalTime(310);
+        b.restoreTotalTime(314);
+        motion.update(simulator, 0, true);
+        check("连续两圈交界也不跳位", circularDistance(boundary, motion.progress(a, 0)) < 1e-9);
+        boolean smooth = true;
+        double previous = motion.progress(a, 0);
+        for (int i = 1; i <= 200; i++) {
+            double p = i / 200.0;
+            motion.update(simulator, p, true);
+            double current = motion.progress(a, p);
+            double forward = (current - previous + 1) % 1;
+            smooth &= forward < 0.02;
+            previous = current;
+        }
+        check("整圈推进不倒退、不瞬移", smooth);
+        motion.update(simulator, 0, false);
+        check("单步推进立即显示准确结果", motion.time(a) == 310 && motion.time(b) == 314);
+        var replacement = new RaceSimulator(config, java.util.Map.of());
+        motion.update(replacement, 0, true);
+        check("换场或读档不混入上一场的差距", motion.time(a) == a.totalTime());
+        b.retire("test");
+        check("退赛车仍排在最后", motion.standings().get(motion.standings().size() - 1) == b);
+    }
+
+    private static double circularDistance(double a, double b) {
+        double difference = Math.abs(a - b);
+        return Math.min(difference, 1 - difference);
+    }
+
+    /** 驱动真实计时回调，确认连续播放才启用平滑，暂停不重置显示阶段。 */
+    private static void testAnimatedSession(GameData data) {
+        var lineup = com.endurance.setup.RaceSetup.build(data, data.defaultTrack(), 20, 7L, false, true);
+        var simulator = new RaceSimulator(lineup.config(), lineup.strategies());
+        var session = new com.endurance.ui.RaceSession(simulator);
+        try {
+            session.skipFormation();
+            session.start();
+            var tick = com.endurance.ui.RaceSession.class.getDeclaredMethod("tick", long.class);
+            tick.setAccessible(true);
+            tick.invoke(session, 0L);
+            for (int i = 1; i <= 70; i++) {
+                tick.invoke(session, i * 250_000_000L);
+            }
+            check("真实连续播放一圈后启用圈内过渡", simulator.completedLaps() == 1
+                    && session.animateStandings());
+            double p = session.phase();
+            session.pause();
+            check("暂停保留圈内过渡进度", session.animateStandings() && session.phase() == p);
+            session.stepOnce();
+            check("手动单步关闭过渡并对齐新圈结果", !session.animateStandings()
+                    && simulator.completedLaps() == 2);
+        } catch (Exception e) {
+            e.printStackTrace();
+            check("连续播放过渡自检执行成功", false);
+        } finally {
+            session.stop();
+            lineup.close();
+        }
     }
 
     /** 启动流程：开始界面 → 新手指导 → 开始比赛。 */

@@ -39,6 +39,7 @@ public class TrackView extends Region {
 
     private RaceSimulator simulator;
     private double phase;
+    private RaceMotion motion;
     private Integer selectedCarNumber;
     /** 每台车这一帧的屏幕坐标，用于鼠标点选。 */
     private final java.util.Map<Integer, double[]> screenPositions = new java.util.HashMap<>();
@@ -62,7 +63,12 @@ public class TrackView extends Region {
 
     /** 绑定数据并重绘。 */
     public void update(RaceSimulator simulator, double phase, Integer selectedCarNumber) {
+        update(simulator, phase, selectedCarNumber, null);
+    }
+
+    public void update(RaceSimulator simulator, double phase, Integer selectedCarNumber, RaceMotion motion) {
         this.simulator = simulator;
+        this.motion = motion;
         this.phase = phase;
         this.selectedCarNumber = selectedCarNumber;
         if (simulator != null) {
@@ -70,7 +76,7 @@ public class TrackView extends Region {
             if (!id.equals(shapeId)) {
                 shapeId = id;
                 polyline = TrackShapes.sample(id, 24);
-        path = TrackPath.of(polyline);
+                path = TrackPath.of(polyline);
                 computeBounds();
             }
         }
@@ -227,7 +233,8 @@ public class TrackView extends Region {
             // 真实相位 = 当前圈内进度 - 落后圈数，再取小数部分。
             // 原来把「落后圈数」写成 leadLaps - 车圈数，算出来是负数，
             // 等于把慢车往前推——赛道上的前后顺序和排名表完全相反。
-            double fraction = progressOf(car, phase, leadLaps, avgLap);
+            double fraction = motion == null ? progressOf(car, phase, leadLaps, avgLap)
+                    : motion.progress(car, phase);
             double[] point = path.pointAt(fraction);
 
             // 同一位置附近的车沿法线错开，避免完全重叠看不出是一队车

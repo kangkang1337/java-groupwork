@@ -296,6 +296,11 @@ Heart of Racing（Aston Martin Vantage）、Team WRT（BMW M4）、TF Sport（Co
 
 几个实现上的取舍：
 
+- **圈内平滑追逐与排名**：连续播放时，把相邻两次已结算的差距变化平滑分散到下一圈，
+  赛车在途中逐渐追近和超越，排名行用滑动动画换位，避免经过起点时整批跳位。
+  赛道与排名共用同一显示状态；暂停保留过渡位置，单步、读档和完赛直接对齐结算结果。
+  这是已知圈结果的展示插值，仿真仍按整圈计算，不是逐段物理仿真，也不预测未来结果。
+
 - **赛道代表一整圈**，不是整场比赛。仿真器是"一圈一步"推进的，
   所以车辆位置 = 当前圈进度 − 落后圈数。落后 4 圈的 GT3 和落后 10 秒的 Hypercar
   会出现在各自正确的相位上，不会因为"落后太多"被粗暴地堆到同一个点。
@@ -607,7 +612,7 @@ JSON 解析器是 `data/Json.java` 里自己写的（不依赖任何第三方库
 大作业-test/
 ├─ build.bat     编译（javac 直接编译，只列入入口类）
 ├─ run.bat       开图形界面
-├─ test.bat      一键跑全部自测（225 项）
+├─ test.bat      一键跑全部自测（241 项）
 ├─ package.bat   打包成分发目录 + zip
 ├─ race-cli.bat  命令行版
 ├─ server.bat    联机服务器
@@ -662,7 +667,7 @@ JSON 解析器是 `data/Json.java` 里自己写的（不依赖任何第三方库
 | 配置数据 | `data/*.json`（赛道 / 车队 / 轮胎 / 天气，改数值不用重编译） |
 | 真实赛道图 | `data/tracks/*.svg`（8 条官方矢量图，来自 Wikimedia Commons） |
 | 运行库 | `lib/`（JavaFX 21 的 3 个 jar） |
-| 一键自测 | `test.bat`（225 项断言） |
+| 一键自测 | `test.bat`（241 项断言） |
 | 联机原型 | `server.bat` / `client.bat`，代码在 `src/main/java/com/endurance/net/` |
 | 分发包 | `package.bat` → `dist/endurance-strategy-v1.0.zip` |
 | 截图 | `screenshots/` |

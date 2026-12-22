@@ -3,6 +3,8 @@ package com.endurance.ui;
 import com.endurance.model.Car;
 import com.endurance.model.RaceCategory;
 import com.endurance.sim.RaceSimulator;
+import javafx.animation.TranslateTransition;
+import javafx.util.Duration;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
@@ -29,13 +31,14 @@ public class StandingsPanel extends VBox {
     private final VBox rows = new VBox(2);
     private final Map<Integer, RowView> views = new LinkedHashMap<>();
     private Consumer<Car> onSelect;
+    private RaceSimulator source;
 
     public StandingsPanel() {
         setSpacing(8);
         getStyleClass().add("panel");
         Label title = new Label("实时排名");
         title.getStyleClass().add("panel-title");
-        Label hint = new Label("点击任一行查看该车状态");
+        Label hint = new Label("圈内动态排名 · 点击查看车况");
         hint.getStyleClass().add("panel-hint");
         getChildren().addAll(title, rows, hint);
     }
@@ -45,11 +48,18 @@ public class StandingsPanel extends VBox {
     }
 
     public void update(RaceSimulator simulator, Integer selectedCarNumber) {
+        update(simulator, selectedCarNumber, null);
+    }
+
+    public void update(RaceSimulator simulator, Integer selectedCarNumber, RaceMotion motion) {
         if (simulator == null) {
             return;
         }
-        List<Car> standings = simulator.liveStandings();
-        double leaderTime = standings.isEmpty() ? 0 : standings.get(0).totalTime();
+        boolean animateRows = source == simulator && motion != null && motion.isInterpolating()
+                && getScene() != null && getScene().getWindow() != null
+                && getScene().getWindow().isShowing();
+        source = simulator;
+        List<Car> standings = motion == null ? simulator.liveStandings() : motion.standings();
 
         List<HBox> order = new ArrayList<>(standings.size());
         for (int i = 0; i < standings.size(); i++) {
@@ -60,13 +70,34 @@ public class StandingsPanel extends VBox {
                 views.put(car.number(), view);
             }
             view.car = car;
-            view.bind(i + 1, car, leaderTime, selectedCarNumber);
+            double gap = motion == null ? car.totalTime() - (standings.isEmpty() ? 0
+                    : standings.get(0).totalTime()) : motion.gap(car);
+            view.bind(i + 1, car, gap, selectedCarNumber);
             order.add(view.box);
         }
 
         // 只有顺序真的变了才重排，避免每帧无谓的布局
         if (!rows.getChildren().equals(order)) {
+            Map<HBox, Double> oldY = new LinkedHashMap<>();
+            if (animateRows) {
+                for (var row : rows.getChildren()) {
+                    oldY.put((HBox) row, row.getLayoutY() + row.getTranslateY());
+                }
+            }
+            for (RowView view : views.values()) {
+                view.move.stop();
+                view.box.setTranslateY(0);
+            }
             rows.getChildren().setAll(order);
+            rows.layout();
+            for (RowView view : views.values()) {
+                Double previousY = oldY.get(view.box);
+                if (previousY != null) {
+                    view.box.setTranslateY(previousY - view.box.getLayoutY());
+                    view.move.setToY(0);
+                    view.move.playFromStart();
+                }
+            }
         }
     }
 
@@ -94,6 +125,7 @@ public class StandingsPanel extends VBox {
     /** 一行用到的控件，建一次就复用。 */
     private final class RowView {
         private final HBox box = new HBox(8);
+        private final TranslateTransition move = new TranslateTransition(Duration.millis(280), box);
         private final Label pos = new Label();
         private final Region dot = new Region();
         private final Label name = new Label();
@@ -142,14 +174,14 @@ public class StandingsPanel extends VBox {
             });
         }
 
-        void bind(int position, Car car, double leaderTime, Integer selectedCarNumber) {
+        void bind(int position, Car car, double gapSeconds, Integer selectedCarNumber) {
             this.car = car;
             pos.setText(String.valueOf(position));
             dot.setStyle("-fx-background-color: " + car.team().colorHex() + ";");
             name.setText("#" + car.number() + " " + car.driverName());
             category.setText(car.category().shortCode());
             compound.setText(shortTire(car.compound().displayName()));
-            gap.setText(car.isRetired() ? "退赛" : Format.gap(car.totalTime() - leaderTime));
+            gap.setText(car.isRetired() ? "退赛" : Format.gap(gapSeconds));
 
             boolean selected = selectedCarNumber != null && selectedCarNumber == car.number();
             box.getStyleClass().remove("standing-row-selected");

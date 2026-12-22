@@ -21,6 +21,8 @@ public class RaceSession {
     private double phase;
     private long lastNanos = -1;
     private boolean running;
+    /** 仅连续播放时平滑显示最近一次圈结算；单步和读档立即对齐结果。 */
+    private boolean animateStandings;
     private Runnable onUpdate;
 
     /** 暖胎圈是否还没结束。 */
@@ -56,6 +58,7 @@ public class RaceSession {
      * 恢复过了，这里再喊一次就重复了。</p>
      */
     public void restorePhase(boolean inFormationLap) {
+        animateStandings = false;
         this.formationLap = inFormationLap;
         this.formationProgress = 0;
         this.phase = 0;
@@ -101,6 +104,10 @@ public class RaceSession {
         return phase;
     }
 
+    public boolean animateStandings() {
+        return animateStandings;
+    }
+
     /** 是不是还在暖胎圈。 */
     public boolean isFormationLap() {
         return formationLap;
@@ -126,6 +133,7 @@ public class RaceSession {
 
     /** 手动推进一圈（暂停时用）。 */
     public void stepOnce() {
+        animateStandings = false;
         phase = 0;
         if (formationLap) {
             // 暖胎圈里点「下一圈」= 跳过暖胎圈并发车，这一下照样推进第一圈
@@ -142,6 +150,7 @@ public class RaceSession {
 
     /** 直接跑到结束（自检/截图用）。 */
     public void runToEnd() {
+        animateStandings = false;
         if (formationLap) {
             skipFormation();
         }
@@ -157,6 +166,7 @@ public class RaceSession {
 
     /** 推进指定圈数（自检/截图用）。 */
     public void advance(int laps) {
+        animateStandings = false;
         // laps > 0 才算"要推进比赛"，laps == 0 留着暖胎圈给截图用
         if (formationLap && laps > 0) {
             skipFormation();
@@ -192,6 +202,7 @@ public class RaceSession {
             phase += deltaMs * speed / lapDurationMs;
             while (phase >= 1.0) {
                 phase -= 1.0;
+                animateStandings = true;
                 if (!simulator.step()) {
                     running = false;
                     phase = 0;
